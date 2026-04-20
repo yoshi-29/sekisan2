@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>複合業務 逆算・シミュレーションツール</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    /* 印刷時に背景色を強制出力させるための設定 */
+    @media print {
+      body {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        background-color: white !important;
+      }
+      @page {
+        margin: 15mm;
+      }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 print:bg-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // ----- アイコンコンポーネント -----
+    const Icon = ({ size = 24, className = '', children }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        {children}
+      </svg>
+    );
+    const Calculator = (props) => <Icon {...props}><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></Icon>;
+    const CheckCircle = (props) => <Icon {...props}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></Icon>;
+    const AlertCircle = (props) => <Icon {...props}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></Icon>;
+    const RefreshCw = (props) => <Icon {...props}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></Icon>;
+    const Layers = (props) => <Icon {...props}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></Icon>;
+    const ArrowUp = (props) => <Icon {...props}><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></Icon>;
+    const ArrowDown = (props) => <Icon {...props}><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></Icon>;
+    const Printer = (props) => <Icon {...props}><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></Icon>;
+    const Save = (props) => <Icon {...props}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></Icon>;
+    const Upload = (props) => <Icon {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></Icon>;
+    const Download = (props) => <Icon {...props}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></Icon>;
+    const FolderOpen = (props) => <Icon {...props}><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></Icon>;
+
+    // ----- カラーテーマの定義 -----
+    const THEMES = {
+      blue: { baseBorder: 'border-blue-200', activeBorder: 'border-blue-500', bgLight: 'bg-blue-50', textMain: 'text-blue-800', textAccent: 'text-blue-600', btnActive: 'bg-blue-50 border-blue-500 text-blue-800', iconActive: 'bg-blue-600 text-white', inputBorder: 'border-blue-300', inputFocus: 'focus:ring-blue-500 focus:border-blue-500', checkbox: 'text-blue-600 focus:ring-blue-500', badgeBg: 'bg-blue-500' },
+      emerald: { baseBorder: 'border-emerald-200', activeBorder: 'border-emerald-500', bgLight: 'bg-emerald-50', textMain: 'text-emerald-800', textAccent: 'text-emerald-600', btnActive: 'bg-emerald-50 border-emerald-500 text-emerald-800', iconActive: 'bg-emerald-600 text-white', inputBorder: 'border-emerald-300', inputFocus: 'focus:ring-emerald-500 focus:border-emerald-500', checkbox: 'text-emerald-600 focus:ring-emerald-500', badgeBg: 'bg-emerald-500' },
+      amber: { baseBorder: 'border-amber-200', activeBorder: 'border-amber-500', bgLight: 'bg-amber-50', textMain: 'text-amber-900', textAccent: 'text-amber-600', btnActive: 'bg-amber-50 border-amber-500 text-amber-900', iconActive: 'bg-amber-500 text-white', inputBorder: 'border-amber-300', inputFocus: 'focus:ring-amber-500 focus:border-amber-500', checkbox: 'text-amber-500 focus:ring-amber-500', badgeBg: 'bg-amber-500' },
+      purple: { baseBorder: 'border-purple-200', activeBorder: 'border-purple-500', bgLight: 'bg-purple-50', textMain: 'text-purple-800', textAccent: 'text-purple-600', btnActive: 'bg-purple-50 border-purple-500 text-purple-800', iconActive: 'bg-purple-600 text-white', inputBorder: 'border-purple-300', inputFocus: 'focus:ring-purple-500 focus:border-purple-500', checkbox: 'text-purple-600 focus:ring-purple-500', badgeBg: 'bg-purple-500' },
+      rose: { baseBorder: 'border-rose-200', activeBorder: 'border-rose-500', bgLight: 'bg-rose-50', textMain: 'text-rose-800', textAccent: 'text-rose-600', btnActive: 'bg-rose-50 border-rose-500 text-rose-800', iconActive: 'bg-rose-600 text-white', inputBorder: 'border-rose-300', inputFocus: 'focus:ring-rose-500 focus:border-rose-500', checkbox: 'text-rose-600 focus:ring-rose-500', badgeBg: 'bg-rose-500' }
+    };
+
+    // ----- 共通単価マスターの定義 -----
+    const PRICE_MASTER = [
+      { id: 'geo_analysis_price_1', name: '既存資料の収集・現地踏査', category: '市場単価 (地質解析)', default: 124000 },
+      { id: 'geo_analysis_price_2', name: '資料整理とりまとめ', category: '市場単価 (地質解析)', default: 96100 },
+      { id: 'geo_analysis_price_3', name: '断面図の作成', category: '市場単価 (地質解析)', default: 94500 },
+      { id: 'geo_analysis_price_4', name: '総合解析とりまとめ', category: '市場単価 (地質解析)', default: 520000 },
+      
+      { id: 'tech_principal_engineer', name: '主任技術者', category: '技術者単価 (設計等)', default: 90300 },
+      { id: 'tech_chief_engineer_design', name: '技師長', category: '技術者単価 (設計等)', default: 82800 },
+      { id: 'tech_chief_engineer', name: '主任技師', category: '技術者単価 (設計等)', default: 70900 },
+      { id: 'tech_engineer_a', name: '技師（Ａ）', category: '技術者単価 (設計等)', default: 62600 },
+      { id: 'tech_engineer_b', name: '技師（Ｂ）', category: '技術者単価 (設計等)', default: 49300 },
+      { id: 'tech_engineer_c', name: '技師（Ｃ）', category: '技術者単価 (設計等)', default: 42500 },
+      { id: 'tech_technician', name: '技術員', category: '技術者単価 (設計等)', default: 36700 },
+
+      { id: 'survey_chief_engineer', name: '測量主任技師', category: '技術者単価 (測量)', default: 61000 },
+      { id: 'survey_engineer', name: '測量技師', category: '技術者単価 (測量)', default: 52700 },
+      { id: 'survey_assistant_engineer', name: '測量技師補', category: '技術者単価 (測量)', default: 41300 },
+      { id: 'survey_assistant', name: '測量助手', category: '技術者単価 (測量)', default: 37700 },
+      { id: 'survey_helper', name: '測量補助員', category: '技術者単価 (測量)', default: 29600 },
+
+      { id: 'geo_survey_engineer', name: '地質調査技師', category: '技術者単価 (地質調査)', default: 58300 },
+      { id: 'geo_chief_surveyor', name: '主任地質調査員', category: '技術者単価 (地質調査)', default: 45500 },
+      { id: 'geo_surveyor', name: '地質調査員', category: '技術者単価 (地質調査)', default: 35200 }
+    ];
+
+    // ----- 業務ごとの計算定義 -----
+    const WORK_TYPES = [
+      {
+        id: 'survey', name: '測量', theme: 'blue', baseName: '直接測量費', totalName: '測量業務価格',
+        fixedCosts: [{ id: 'exp1', name: '間接測量費', defaultAmount: 0 }],
+        rates: [
+          { 
+            id: 'exp2', name: '諸経費', defaultRate: 40,
+            autoCalcFn: (base) => {
+              if (base <= 500000) return 95.8;
+              if (base > 100000000) return 61.4;
+              return Math.round(288.50 * Math.pow(Math.max(base, 1), -0.084) * 10) / 10;
+            },
+            reverseCalcFn: (rate) => {
+              if (rate >= 95.8) return 500000;
+              if (rate <= 61.4) return 100000000;
+              return Math.round(Math.pow(rate / 288.50, 1 / -0.084));
+            }
+          }
+        ],
+        calc: (base, rates, fixedCosts, autoCalcFlags, roundFn, globalPrices, customFields) => {
+          const exp1 = fixedCosts.exp1 || 0;
+          let exp2Rate = rates.exp2;
+          if (autoCalcFlags && autoCalcFlags.exp2) {
+            if (base <= 500000) exp2Rate = 95.8;
+            else if (base > 100000000) exp2Rate = 61.4;
+            else exp2Rate = Math.round(288.50 * Math.pow(Math.max(base, 1), -0.084) * 10) / 10;
+          }
+          const exp2 = roundFn(base * (exp2Rate / 100));
+          const total = base + exp1 + exp2;
+          const standardPrice = Math.floor(base * 1) + Math.floor(exp2 * 0.5);
+          return { base, details: [{ name: '間接測量費', amount: exp1 }, { name: `諸経費 (${exp2Rate.toFixed(1)}%)`, amount: exp2 }], total, standardPrice };
+        }
+      },
+      {
+        id: 'geo_survey', name: '地質調査', theme: 'amber', baseName: '直接調査費', totalName: '地質調査業務費',
+        fixedCosts: [{ id: 'exp1', name: '間接調査費', defaultAmount: 0 }],
+        rates: [
+          { 
+            id: 'exp2', name: '諸経費', defaultRate: 40,
+            autoCalcFn: (base, fixedCosts) => {
+              const targetAmount = base + (fixedCosts.exp1 || 0);
+              if (targetAmount <= 1000000) return 82.5;
+              if (targetAmount > 30000000) return 60.6;
+              return Math.round(290.2 * Math.pow(Math.max(targetAmount, 1), -0.091) * 10) / 10;
+            },
+            reverseCalcFn: (rate, fixedCosts) => {
+              let targetAmount = 0;
+              if (rate >= 82.5) targetAmount = 1000000;
+              else if (rate <= 60.6) targetAmount = 30000000;
+              else targetAmount = Math.round(Math.pow(rate / 290.2, 1 / -0.091));
+              return Math.max(0, targetAmount - (fixedCosts.exp1 || 0));
+            }
+          }
+        ],
+        calc: (base, rates, fixedCosts, autoCalcFlags, roundFn, globalPrices, customFields) => {
+          const exp1 = fixedCosts.exp1 || 0;
+          const targetAmount = base + exp1;
+          let exp2Rate = rates.exp2;
+          if (autoCalcFlags && autoCalcFlags.exp2) {
+            if (targetAmount <= 1000000) exp2Rate = 82.5;
+            else if (targetAmount > 30000000) exp2Rate = 60.6;
+            else exp2Rate = Math.round(290.2 * Math.pow(Math.max(targetAmount, 1), -0.091) * 10) / 10;
+          }
+          const exp2 = roundFn(targetAmount * (exp2Rate / 100));
+          const total = targetAmount + exp2;
+          const standardPrice = Math.floor(base * 1) + Math.floor(exp1 * 0.9) + Math.floor(exp2 * 0.5);
+          return { base, details: [{ name: '間接調査費', amount: exp1 }, { name: `諸経費 (${exp2Rate.toFixed(1)}%)`, amount: exp2 }], total, standardPrice };
+        }
+      },
+      {
+        id: 'geo_analysis', name: '地質解析', theme: 'purple', baseName: '直接人件費', totalName: '地質解析業務価格',
+        fixedCosts: [ { id: 'direct_exp', name: '直接経費', defaultAmount: 0 }, { id: 'indirect_exp', name: '間接費', defaultAmount: 0 } ],
+        rates: [ { id: 'other_cost', name: 'その他原価', defaultRate: 53.85 }, { id: 'admin_cost', name: '一般管理費', defaultRate: 53.85 } ],
+        customFields: [ { id: 'boring_count', name: 'ボーリング本数', default: 6 } ],
+        autoCalcBaseFn: (fields, globalPrices) => {
+          const x = fields.boring_count || 0;
+          const p1 = Math.floor((globalPrices.geo_analysis_price_1 || 0) * (0.035 * x + 0.79));
+          const p2 = Math.floor((globalPrices.geo_analysis_price_2 || 0) * (0.04 * x + 0.76));
+          const p3 = Math.floor((globalPrices.geo_analysis_price_3 || 0) * (0.04 * x + 0.76));
+          const p4 = Math.floor((globalPrices.geo_analysis_price_4 || 0) * (0.02 * x + 0.88));
+          return p1 + p2 + p3 + p4;
+        },
+        calc: (base, rates, fixedCosts, autoCalcFlags, roundFn, globalPrices, customFields) => {
+          const directHuman = base, directExp = fixedCosts.direct_exp || 0, indirectExp = fixedCosts.indirect_exp || 0;
+          const directTotal = directHuman + directExp;
+          const otherCost = roundFn(directHuman * (rates.other_cost / 100));
+          const subTotal = directTotal + indirectExp + otherCost;
+          const adminCost = roundFn(subTotal * (rates.admin_cost / 100));
+          const total = subTotal + adminCost;
+          const standardPrice = Math.floor(total * 0.8);
+          return { base, details: [{ name: '直接経費', amount: directExp }, { name: '直接費 計', amount: directTotal, isSubtotal: true }, { name: '間接費', amount: indirectExp }, { name: `その他原価 (${rates.other_cost}%)`, amount: otherCost }, { name: `一般管理費 (${rates.admin_cost}%)`, amount: adminCost }], total, standardPrice };
+        }
+      },
+      {
+        id: 'design', name: '設計', theme: 'emerald', baseName: '直接人件費', totalName: '設計業務価格',
+        fixedCosts: [ 
+          { id: 'direct_exp', name: '直接経費', defaultAmount: 0, hasAutoCalc: true }, 
+          { id: 'indirect_exp', name: '間接費', defaultAmount: 0 } 
+        ],
+        rates: [ { id: 'other_cost', name: 'その他原価', defaultRate: 53.85 }, { id: 'admin_cost', name: '一般管理費', defaultRate: 53.85 } ],
+        customFields: [ 
+          { id: 'electronic_type', name: '電子成果品タイプ', default: 'other' },
+          { id: 'travel_exp_manual', name: '旅費交通費(手動追加分)', default: 0 },
+          { id: 'other_direct_exp_manual', name: 'その他直接経費(手動追加分)', default: 0 },
+          { id: 'include_travel_exp', name: '旅費交通費を含める', default: true },
+          { id: 'travel_rate_type', name: '旅費交通費率', default: '0.63' },
+          { id: 'include_computer_exp', name: '電子計算機使用料を含める', default: false },
+          { id: 'include_machine_exp', name: '機械経費を含める', default: false },
+          { id: 'include_electronic_exp', name: '電子成果品費を含める', default: true }
+        ],
+        calc: (base, rates, fixedCosts, autoCalcFlags, roundFn, globalPrices, customFields) => {
+          let directExp = fixedCosts.direct_exp || 0;
+          let travelExp = 0;
+          let electronicExp = 0;
+          let computerExp = 0;
+          let machineExp = 0;
+          let otherDirectExp = customFields?.other_direct_exp_manual || 0;
+          
+          if (autoCalcFlags && autoCalcFlags.direct_exp) {
+            // 旅費交通費
+            const includeTravel = customFields?.include_travel_exp !== false;
+            const travelRateType = customFields?.travel_rate_type || '0.63';
+            const travelRate = travelRateType === '1.49' ? 0.0149 : 0.0063;
+
+            if (includeTravel) {
+              travelExp = Math.min(Math.floor(base * travelRate), 244000);
+            }
+            
+            // 電子計算機使用料
+            const includeComputer = customFields?.include_computer_exp === true;
+            if (includeComputer) {
+              computerExp = Math.floor(base * 0.02);
+            }
+
+            // 機械経費
+            const includeMachine = customFields?.include_machine_exp === true;
+            if (includeMachine) {
+              machineExp = Math.floor(base * 0.10);
+            }
+            
+            // 電子成果品費
+            const includeElectronic = customFields?.include_electronic_exp !== false;
+            if (includeElectronic) {
+              const eType = customFields?.electronic_type || 'other';
+              const base1000 = Math.floor(base / 1000);
+              if (eType === 'pre_detail') {
+                electronicExp = Math.floor(6.9 * Math.pow(base1000, 0.45)) * 1000;
+                electronicExp = Math.max(20000, Math.min(700000, electronicExp));
+              } else {
+                electronicExp = Math.floor(5.1 * Math.pow(base1000, 0.38)) * 1000;
+                electronicExp = Math.max(20000, Math.min(250000, electronicExp));
+              }
+            }
+            
+            const manualTravel = customFields?.travel_exp_manual || 0;
+            travelExp += manualTravel;
+            
+            directExp = travelExp + electronicExp + computerExp + machineExp + otherDirectExp;
+          }
+
+          const directHuman = base;
+          const indirectExp = fixedCosts.indirect_exp || 0;
+          const directTotal = directHuman + directExp;
+          const otherCost = roundFn(directHuman * (rates.other_cost / 100));
+          const subTotal = directTotal + indirectExp + otherCost;
+          const adminCost = roundFn(subTotal * (rates.admin_cost / 100));
+          
+          const total = subTotal + adminCost;
+          const standardPrice = Math.floor(directHuman * 1) + Math.floor(directExp * 1) + Math.floor(otherCost * 0.9) + Math.floor(adminCost * 0.5);
+          
+          return { 
+            base, 
+            details: [
+              { name: '直接経費', amount: directExp }, 
+              { name: '直接費 計', amount: directTotal, isSubtotal: true }, 
+              { name: '間接費', amount: indirectExp }, 
+              { name: `その他原価 (${rates.other_cost}%)`, amount: otherCost }, 
+              { name: `一般管理費 (${rates.admin_cost}%)`, amount: adminCost }
+            ], 
+            total,
+            standardPrice,
+            extraDetails: autoCalcFlags && autoCalcFlags.direct_exp ? { travelExp, electronicExp, computerExp, machineExp, otherDirectExp } : null
+          };
+        }
+      },
+      {
+        id: 'compensation', name: '補償', theme: 'rose', baseName: '直接人件費', totalName: '補償業務価格',
+        fixedCosts: [ { id: 'direct_exp', name: '直接経費', defaultAmount: 0 }, { id: 'indirect_exp', name: '間接費', defaultAmount: 0 } ],
+        rates: [ { id: 'other_cost', name: 'その他原価', defaultRate: 53.85 }, { id: 'admin_cost', name: '一般管理費', defaultRate: 53.85 } ],
+        calc: (base, rates, fixedCosts, autoCalcFlags, roundFn, globalPrices, customFields) => {
+          const directHuman = base, directExp = fixedCosts.direct_exp || 0, indirectExp = fixedCosts.indirect_exp || 0;
+          const directTotal = directHuman + directExp;
+          const otherCost = roundFn(directHuman * (rates.other_cost / 100));
+          const subTotal = directTotal + indirectExp + otherCost;
+          const adminCost = roundFn(subTotal * (rates.admin_cost / 100));
+          const total = subTotal + adminCost;
+          const standardPrice = Math.floor(directHuman * 1) + Math.floor(directExp * 1) + Math.floor(otherCost * 0.9) + Math.floor(adminCost * 0.5);
+          return { base, details: [{ name: '直接経費', amount: directExp }, { name: '直接費 計', amount: directTotal, isSubtotal: true }, { name: '間接費', amount: indirectExp }, { name: `その他原価 (${rates.other_cost}%)`, amount: otherCost }, { name: `一般管理費 (${rates.admin_cost}%)`, amount: adminCost }], total, standardPrice };
+        }
+      }
+    ];
+
+    // ----- メインアプリケーション -----
+    function MultiReverseCalculator() {
+      const [projectName, setProjectName] = useState('');
+      const [targetAmountStr, setTargetAmountStr] = useState('');
+      const [roundType, setRoundType] = useState('1000');
+      const [standardRoundType, setStandardRoundType] = useState('1000');
+      const parseNum = (str) => Number(str.toString().replace(/,/g, '')) || 0;
+      const formatNum = (num) => Math.round(num).toLocaleString('ja-JP');
+      const targetAmount = parseNum(targetAmountStr);
+      
+      const [showGlobalPrices, setShowGlobalPrices] = useState(false);
+      const [globalPrices, setGlobalPrices] = useState(() => {
+        let initial = PRICE_MASTER.reduce((acc, p) => ({ ...acc, [p.id]: p.default }), {});
+        try {
+          const stored = localStorage.getItem('global_master_prices');
+          if (stored) { initial = { ...initial, ...JSON.parse(stored) }; }
+        } catch (e) {}
+        return initial;
+      });
+
+      const [works, setWorks] = useState(() => 
+        WORK_TYPES.map(type => ({
+          id: type.id,
+          typeId: type.id,
+          enabled: type.id === 'survey' || type.id === 'design',
+          base: 100000,
+          rates: type.rates.reduce((acc, rate) => ({ ...acc, [rate.id]: rate.defaultRate }), {}),
+          fixedCosts: (type.fixedCosts || []).reduce((acc, fc) => ({ ...acc, [fc.id]: fc.defaultAmount }), {}),
+          autoCalcFlags: { 
+            ...type.rates.reduce((acc, rate) => ({ ...acc, [rate.id]: !!rate.autoCalcFn }), {}), 
+            ...((type.fixedCosts || []).reduce((acc, fc) => ({ ...acc, [fc.id]: !!fc.hasAutoCalc }), {})),
+            base: false 
+          },
+          customFields: type.customFields ? type.customFields.reduce((acc, f) => ({ ...acc, [f.id]: f.default }), {}) : {}
+        }))
+      );
+
+      useEffect(() => {
+        setWorks(currentWorks => currentWorks.map(w => {
+          if (w.autoCalcFlags.base) {
+            const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+            if (typeDef && typeDef.autoCalcBaseFn) {
+              return { ...w, base: typeDef.autoCalcBaseFn(w.customFields, globalPrices) };
+            }
+          }
+          return w;
+        }));
+      }, []);
+
+      const updateGlobalPrice = (priceId, value) => {
+        const numVal = parseNum(value);
+        setGlobalPrices(prev => {
+          const next = { ...prev, [priceId]: numVal };
+          setWorks(currentWorks => currentWorks.map(w => {
+            if (w.autoCalcFlags.base) {
+              const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+              if (typeDef && typeDef.autoCalcBaseFn) { return { ...w, base: typeDef.autoCalcBaseFn(w.customFields, next) }; }
+            }
+            return w;
+          }));
+          return next;
+        });
+      };
+
+      const handleSaveGlobalPrices = () => {
+        localStorage.setItem('global_master_prices', JSON.stringify(globalPrices));
+        alert('現在の単価・マスター設定をPCに保存しました。');
+      };
+
+      const handleImportGlobalCSV = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const text = event.target.result;
+          const lines = text.split(/\r\n|\n/);
+          let updateCount = 0;
+          setGlobalPrices(prev => {
+            const next = { ...prev };
+            lines.forEach(line => {
+              const parts = line.split(',');
+              if (parts.length >= 2) {
+                const name = parts[0].trim();
+                const val = Number(parts[1].replace(/["']/g, '').replace(/[^0-9.-]+/g, ""));
+                if (!isNaN(val)) {
+                  const match = PRICE_MASTER.find(p => p.name.includes(name) || name.includes(p.name));
+                  if (match) { next[match.id] = val; updateCount++; }
+                }
+              }
+            });
+            setWorks(currentWorks => currentWorks.map(w => {
+              if (w.autoCalcFlags.base) {
+                const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+                if (typeDef && typeDef.autoCalcBaseFn) { return { ...w, base: typeDef.autoCalcBaseFn(w.customFields, next) }; }
+              }
+              return w;
+            }));
+            return next;
+          });
+          if (updateCount > 0) alert(`${updateCount}件の単価を更新しました。`);
+          else alert('単価を読み込めませんでした。');
+          e.target.value = '';
+        };
+        reader.readAsText(file, 'Shift_JIS');
+      };
+
+      const toggleWork = (id) => { setWorks(works.map(w => w.id === id ? { ...w, enabled: !w.enabled } : w)); };
+      const updateBase = (id, amount) => { setWorks(works.map(w => w.id === id ? { ...w, base: Math.max(0, amount) } : w)); };
+      const adjustBase = (id, delta) => { setWorks(works.map(w => w.id === id ? { ...w, base: Math.max(0, w.base + delta) } : w)); };
+      
+      const updateRate = (workId, rateId, value) => {
+        const numVal = parseFloat(value) || 0;
+        setWorks(works.map(w => {
+          if (w.id === workId) {
+            let newBase = w.base;
+            const rateDef = WORK_TYPES.find(t => t.id === w.typeId).rates.find(r => r.id === rateId);
+            if (!w.autoCalcFlags[rateId] && rateDef && rateDef.reverseCalcFn) {
+              newBase = rateDef.reverseCalcFn(numVal, w.fixedCosts);
+            }
+            return { ...w, rates: { ...w.rates, [rateId]: numVal }, base: newBase };
+          }
+          return w;
+        }));
+      };
+
+      const toggleAutoCalcRate = (workId, rateId) => { setWorks(works.map(w => w.id === workId ? { ...w, autoCalcFlags: { ...w.autoCalcFlags, [rateId]: !w.autoCalcFlags[rateId] } } : w)); };
+      const toggleAutoCalcFixedCost = (workId, costId) => { setWorks(works.map(w => w.id === workId ? { ...w, autoCalcFlags: { ...w.autoCalcFlags, [costId]: !w.autoCalcFlags[costId] } } : w)); };
+      
+      const toggleAutoCalcBase = (workId) => {
+        setWorks(works.map(w => {
+          if (w.id === workId) {
+            const newFlag = !w.autoCalcFlags.base;
+            let newBase = w.base;
+            if (newFlag) {
+              const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+              if (typeDef.autoCalcBaseFn) newBase = typeDef.autoCalcBaseFn(w.customFields, globalPrices);
+            }
+            return { ...w, autoCalcFlags: { ...w.autoCalcFlags, base: newFlag }, base: newBase };
+          }
+          return w;
+        }));
+      };
+      
+      const updateCustomField = (workId, fieldId, value) => {
+        let val = value;
+        if (!['electronic_type', 'travel_rate_type'].includes(fieldId) && typeof value !== 'boolean') {
+          val = parseNum(value);
+        }
+        
+        setWorks(works.map(w => {
+          if (w.id === workId) {
+            const newCustomFields = { ...w.customFields, [fieldId]: val };
+            let newBase = w.base;
+            const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+            if (w.autoCalcFlags.base && typeDef.autoCalcBaseFn) newBase = typeDef.autoCalcBaseFn(newCustomFields, globalPrices);
+            return { ...w, customFields: newCustomFields, base: newBase };
+          }
+          return w;
+        }));
+      };
+
+      const updateFixedCost = (workId, costId, value) => {
+        const numVal = parseNum(value);
+        setWorks(works.map(w => {
+          if (w.id === workId) {
+            const newFixedCosts = { ...w.fixedCosts, [costId]: numVal };
+            let newBase = w.base;
+            const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+            const rateDefWithReverse = typeDef.rates.find(r => r.reverseCalcFn);
+            if (rateDefWithReverse && !w.autoCalcFlags[rateDefWithReverse.id]) {
+              const currentRate = w.rates[rateDefWithReverse.id];
+              newBase = rateDefWithReverse.reverseCalcFn(currentRate, newFixedCosts);
+            }
+            return { ...w, fixedCosts: newFixedCosts, base: newBase };
+          }
+          return w;
+        }));
+      };
+
+      const moveActiveWork = (workId, direction) => {
+        const activeWorks = works.filter(w => w.enabled);
+        const indexInActive = activeWorks.findIndex(w => w.id === workId);
+        if (direction === 'up' && indexInActive > 0) {
+          const prevWorkId = activeWorks[indexInActive - 1].id;
+          const idx1 = works.findIndex(w => w.id === workId);
+          const idx2 = works.findIndex(w => w.id === prevWorkId);
+          const newWorks = [...works];
+          [newWorks[idx1], newWorks[idx2]] = [newWorks[idx2], newWorks[idx1]];
+          setWorks(newWorks);
+        } else if (direction === 'down' && indexInActive < activeWorks.length - 1) {
+          const nextWorkId = activeWorks[indexInActive + 1].id;
+          const idx1 = works.findIndex(w => w.id === workId);
+          const idx2 = works.findIndex(w => w.id === nextWorkId);
+          const newWorks = [...works];
+          [newWorks[idx1], newWorks[idx2]] = [newWorks[idx2], newWorks[idx1]];
+          setWorks(newWorks);
+        }
+      };
+
+      const handleAutoCalc = () => {
+        const enabledWorks = works.filter(w => w.enabled);
+        if (enabledWorks.length === 0 || targetAmount <= 0) return;
+
+        const adjustableWorks = enabledWorks.filter(w => !w.autoCalcFlags.base);
+        if (adjustableWorks.length === 0) {
+          alert('全ての業務が直接費自動計算（固定）になっているため、逆算できません。');
+          return;
+        }
+
+        let totalAdjustableBase = adjustableWorks.reduce((sum, w) => sum + w.base, 0);
+        let weights = enabledWorks.map(w => {
+          if (w.autoCalcFlags.base) return 0;
+          if (totalAdjustableBase === 0) return 1 / adjustableWorks.length;
+          return w.base / totalAdjustableBase;
+        });
+
+        let left = 0;
+        let right = targetAmount * 3 + 1000000;
+        let bestBases = enabledWorks.map(w => w.base);
+        let bestDiff = Infinity;
+        let bestRawTotal = -1;
+        let exactMatchFound = false;
+
+        const roundUnitVal = parseInt(roundType, 10) || 1;
+
+        for (let iter = 0; iter < 100; iter++) {
+          let mid = Math.floor((left + right) / 2);
+          let currentBases = enabledWorks.map((w, idx) => w.autoCalcFlags.base ? w.base : Math.floor(mid * weights[idx]));
+          
+          let currentTotal = 0;
+          currentBases.forEach((base, idx) => {
+            const w = enabledWorks[idx];
+            const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+            const res = typeDef.calc(base, w.rates, w.fixedCosts, w.autoCalcFlags, Math.floor, globalPrices, w.customFields);
+            currentTotal += res.total;
+          });
+
+          let simTotal = currentTotal;
+          let roundedTotal = roundUnitVal > 1 ? Math.floor(simTotal / roundUnitVal) * roundUnitVal : simTotal;
+          let diffCalc = roundedTotal - targetAmount;
+
+          if (diffCalc === 0) {
+            exactMatchFound = true;
+            if (simTotal > bestRawTotal) {
+              bestRawTotal = simTotal;
+              bestBases = currentBases;
+            }
+            left = mid + 1;
+          } else if (diffCalc < 0) {
+            if (!exactMatchFound && Math.abs(diffCalc) < bestDiff) {
+              bestDiff = Math.abs(diffCalc);
+              bestBases = currentBases;
+            }
+            left = mid + 1;
+          } else {
+            if (!exactMatchFound && Math.abs(diffCalc) < bestDiff) {
+              bestDiff = Math.abs(diffCalc);
+              bestBases = currentBases;
+            }
+            right = mid - 1;
+          }
+        }
+
+        setWorks(works.map(w => {
+          if (w.enabled) {
+            const idx = enabledWorks.findIndex(ew => ew.id === w.id);
+            return { ...w, base: bestBases[idx] };
+          }
+          return w;
+        }));
+      };
+
+      const handleExportData = () => {
+        const exportData = { version: '1.0', projectName, targetAmountStr, roundType, standardRoundType, globalPrices, works };
+        const jsonStr = JSON.stringify(exportData, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+        const timeStr = `${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+        const namePart = projectName ? `${projectName}_` : '';
+        a.download = `積算シミュレーション_${namePart}${dateStr}_${timeStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      };
+
+      const handleImportData = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            const importedData = JSON.parse(event.target.result);
+            if (importedData && importedData.works) {
+              if (importedData.projectName !== undefined) setProjectName(importedData.projectName);
+              if (importedData.targetAmountStr !== undefined) setTargetAmountStr(importedData.targetAmountStr);
+              if (importedData.roundType !== undefined) setRoundType(importedData.roundType);
+              if (importedData.standardRoundType !== undefined) setStandardRoundType(importedData.standardRoundType);
+              if (importedData.globalPrices !== undefined) setGlobalPrices(importedData.globalPrices);
+              if (importedData.works !== undefined) setWorks(importedData.works);
+              alert('データを読み込み、復元しました。');
+            } else { alert('無効なデータファイルです。'); }
+          } catch (error) { alert('ファイルの読み込みに失敗しました。'); }
+          e.target.value = ''; 
+        };
+        reader.readAsText(file);
+      };
+
+      let totalSimAmount = 0;
+      let totalStandardAmount = 0;
+      const activeWorksData = works.filter(w => w.enabled);
+      const results = works.map(w => {
+        if (!w.enabled) return null;
+        const typeDef = WORK_TYPES.find(t => t.id === w.typeId);
+        const result = typeDef.calc(w.base, w.rates, w.fixedCosts, w.autoCalcFlags, Math.floor, globalPrices, w.customFields);
+        totalSimAmount += result.total;
+        totalStandardAmount += result.standardPrice;
+        return { ...w, result, typeDef };
+      });
+
+      let finalAmount = totalSimAmount;
+      let finalStandardAmount = totalStandardAmount;
+      const roundUnitVal = parseInt(roundType, 10) || 1;
+      const standardRoundUnitVal = parseInt(standardRoundType, 10) || 1;
+      if (roundUnitVal > 1) { 
+        finalAmount = Math.floor(finalAmount / roundUnitVal) * roundUnitVal; 
+      }
+      if (standardRoundUnitVal > 1) { 
+        finalStandardAmount = Math.floor(finalStandardAmount / standardRoundUnitVal) * standardRoundUnitVal; 
+      }
+      const diff = finalAmount - targetAmount;
+
+      return (
+        <div className="min-h-screen p-4 md:p-6 font-sans text-gray-800 print:p-0 print:bg-white">
+          <div className="max-w-7xl mx-auto space-y-6 print:space-y-4">
+            
+            {/* ヘッダーエリア */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+              <div className="flex items-center space-x-3">
+                <Layers className="w-8 h-8 text-blue-600" />
+                <h1 className="text-2xl font-bold text-gray-900">
+                  複合業務 逆算・シミュレーションツール
+                </h1>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer bg-white text-gray-700 border border-gray-300 px-3 py-2 rounded-lg font-bold flex items-center justify-center shadow-sm hover:bg-gray-50 transition-colors text-sm">
+                  <FolderOpen className="w-4 h-4 mr-2" />
+                  読込
+                  <input type="file" accept=".json" className="hidden" onChange={handleImportData} />
+                </label>
+                <button onClick={handleExportData} className="bg-white text-gray-700 border border-gray-300 px-3 py-2 rounded-lg font-bold flex items-center justify-center shadow-sm hover:bg-gray-50 transition-colors text-sm">
+                  <Download className="w-4 h-4 mr-2" />
+                  保存
+                </button>
+                <button onClick={() => window.print()} className="bg-gray-800 text-white px-4 py-2 rounded-lg font-bold flex items-center justify-center shadow-sm hover:bg-gray-700 transition-colors text-sm sm:text-base">
+                  <Printer className="w-4 h-4 mr-2" />
+                  印刷 / PDF
+                </button>
+              </div>
+            </div>
+
+            {/* 0. 業務名入力エリア */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 print:border-none print:shadow-none print:p-0 print:mb-6">
+              <label className="block text-sm font-bold text-gray-700 mb-2 print:hidden">業務名 / プロジェクト名</label>
+              <input
+                type="text"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder="例：令和○年度 ○○地区地質調査業務委託"
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-lg font-bold print:border-none print:p-0 print:text-2xl print:bg-transparent print:text-gray-900"
+              />
+            </div>
+
+            {/* 1. 業務選択エリア (印刷時は非表示) */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 print:hidden">
+              <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                <span className="bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-sm mr-2">1</span>
+                対象業務の選択
+              </h2>
+              <div className="flex flex-wrap gap-3">
+                {works.map(work => {
+                  const typeDef = WORK_TYPES.find(t => t.id === work.typeId);
+                  const theme = THEMES[typeDef.theme];
+                  const isActive = work.enabled;
+                  return (
+                    <button
+                      key={work.id}
+                      onClick={() => toggleWork(work.id)}
+                      className={`px-5 py-3 rounded-lg font-bold border-2 transition-all flex items-center space-x-3 ${
+                        isActive ? `${theme.btnActive} shadow-sm` : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300 hover:bg-gray-50'
+                      }`}
+                    >
+                      <div className={`w-5 h-5 rounded flex items-center justify-center transition-colors ${isActive ? theme.iconActive : 'border-2 border-gray-300 text-transparent'}`}>
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                      </div>
+                      <span>{typeDef.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. 全体目標金額設定エリア (印刷時は非表示) */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 print:hidden">
+              <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                <span className="bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-sm mr-2">2</span>
+                全体目標金額の設定 (任意 / 逆算用)
+              </h2>
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div className="flex-1 w-full">
+                  <div className="flex items-center space-x-4">
+                    <div className="relative flex-1 max-w-xs">
+                      <input
+                        type="text"
+                        value={targetAmountStr}
+                        placeholder="未入力で順算"
+                        onChange={(e) => setTargetAmountStr(e.target.value.replace(/[^0-9]/g, '') ? Number(e.target.value.replace(/[^0-9]/g, '')).toLocaleString('ja-JP') : '')}
+                        className="w-full pl-3 pr-8 py-3 border-2 border-blue-200 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-right font-mono text-xl font-bold placeholder-gray-300"
+                      />
+                      <span className="absolute right-3 top-3.5 text-gray-500 font-bold">円</span>
+                    </div>
+                    <div className="flex-1">
+                      <span className="text-sm text-gray-500">※丸め設定は右側パネルで変更できます</span>
+                    </div>
+                  </div>
+                </div>
+                
+                <button
+                  onClick={handleAutoCalc}
+                  disabled={targetAmount <= 0 || activeWorksData.length === 0}
+                  className={`w-full md:w-auto px-6 py-4 rounded-xl font-bold flex items-center justify-center shadow-lg transition-transform ${
+                    targetAmount > 0 && activeWorksData.length > 0 ? 'bg-blue-600 text-white hover:bg-blue-700 active:scale-95' : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  }`}
+                >
+                  <RefreshCw className="w-5 h-5 mr-2" />
+                  自動逆算を実行
+                </button>
+              </div>
+            </div>
+
+            {/* 3. 共通単価・マスター設定エリア (印刷時は非表示) */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 print:hidden">
+              <div className="flex justify-between items-center cursor-pointer" onClick={() => setShowGlobalPrices(!showGlobalPrices)}>
+                <h2 className="text-lg font-bold text-gray-800 flex items-center">
+                  <span className="bg-gray-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-sm mr-2">3</span>
+                  共通単価・マスター設定
+                </h2>
+                <div className="flex items-center text-gray-500 hover:text-gray-800">
+                  <span className="text-sm font-bold mr-1">{showGlobalPrices ? '閉じる' : '開く'}</span>
+                  {showGlobalPrices ? <ArrowUp size={20} /> : <ArrowDown size={20} />}
+                </div>
+              </div>
+
+              {showGlobalPrices && (
+                <div className="mt-5 pt-5 border-t border-gray-100">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-5 gap-3">
+                    <p className="text-sm text-gray-600">各業務で共通して使用する単価の一覧です。<br/>変更すると関連するすべての業務価格に即座に反映されます。</p>
+                    <div className="flex space-x-2">
+                      <label className="cursor-pointer flex items-center bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded shadow-sm hover:bg-gray-50 transition-colors text-sm font-bold">
+                        <Upload size={16} className="mr-2" />
+                        CSVで一括取込
+                        <input type="file" accept=".csv" className="hidden" onChange={handleImportGlobalCSV} />
+                      </label>
+                      <button onClick={handleSaveGlobalPrices} className="flex items-center bg-blue-50 border border-blue-200 text-blue-800 px-3 py-2 rounded shadow-sm hover:bg-blue-100 transition-colors text-sm font-bold">
+                        <Save size={16} className="mr-2" />
+                        PCに保存
+                      </button>
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {PRICE_MASTER.map(p => (
+                      <div key={p.id} className="bg-gray-50 border border-gray-200 p-3 rounded-lg flex flex-col">
+                        <span className="text-xs text-gray-500 font-bold mb-1">{p.category}</span>
+                        <div className="flex flex-col mb-2">
+                          <span className="text-sm font-bold text-gray-800">{p.name}</span>
+                        </div>
+                        <div className="flex items-center justify-end mt-auto">
+                          <input
+                            type="number"
+                            value={globalPrices[p.id]}
+                            onChange={(e) => updateGlobalPrice(p.id, e.target.value)}
+                            className="w-full max-w-[120px] px-2 py-1.5 border border-gray-300 rounded text-right font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                          <span className="text-sm text-gray-600 ml-2">円</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 4. 各業務のシミュレーションエリア */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start print:block">
+              
+              <div className="xl:col-span-8 space-y-4 print:mb-6">
+                {activeWorksData.map((work, activeIndex) => {
+                  const typeDef = WORK_TYPES.find(t => t.id === work.typeId);
+                  const theme = THEMES[typeDef.theme];
+                  const result = results.find(r => r && r.id === work.id)?.result;
+
+                  return (
+                    <div key={work.id} className={`bg-white rounded-xl shadow-sm border-2 ${theme.activeBorder} print:border-gray-300 print:shadow-none print:break-inside-avoid`}>
+                      <div className="flex items-center justify-between p-4 bg-gray-50 rounded-t-xl border-b border-gray-100 print:bg-transparent print:border-gray-300 print:py-2">
+                        <div className="flex items-center">
+                          <div className="flex items-center space-x-1 mr-4 bg-white border border-gray-200 rounded p-0.5 print:hidden">
+                            <button onClick={() => moveActiveWork(work.id, 'up')} disabled={activeIndex === 0} className="p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"><ArrowUp size={16} /></button>
+                            <button onClick={() => moveActiveWork(work.id, 'down')} disabled={activeIndex === activeWorksData.length - 1} className="p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"><ArrowDown size={16} /></button>
+                          </div>
+                          <span className={`text-lg font-bold ${theme.textMain} print:text-gray-900`}>{typeDef.name}</span>
+                        </div>
+                        {result && (
+                          <div className="text-right">
+                            <span className="text-sm text-gray-500 mr-2 print:text-gray-600">{typeDef.totalName}</span>
+                            <span className={`font-mono font-bold text-lg ${theme.textAccent} print:text-gray-900`}>{formatNum(result.total)} 円</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="p-5 print:py-2">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 print:gap-4">
+                          
+                          {/* --- 左側（入れ替え後）：金額シミュレーション --- */}
+                          <div>
+                            <h4 className="text-sm font-bold text-gray-600 mb-3 border-b pb-1 print:hidden">金額シミュレーション</h4>
+                            <div className="space-y-2 font-mono text-sm print:space-y-1">
+                              
+                              <div className="bg-yellow-50 border border-yellow-200 rounded p-2 mb-3 print:bg-transparent print:border-none print:p-0 print:mb-1">
+                                <div className="flex justify-between items-center mb-2 print:mb-0">
+                                  <div className="flex items-center flex-wrap gap-2">
+                                    <span className="font-bold text-gray-800 print:text-gray-900">{typeDef.baseName}</span>
+                                    {typeDef.autoCalcBaseFn && (
+                                      <label className={`flex items-center space-x-1 text-xs ${theme.textAccent} cursor-pointer ${theme.bgLight} px-2 py-1 rounded border ${theme.baseBorder} hover:opacity-80 print:hidden`}>
+                                        <input type="checkbox" checked={work.autoCalcFlags.base} onChange={() => toggleAutoCalcBase(work.id)} className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`} />
+                                        <span className="font-bold">ボーリング等から自動計算</span>
+                                      </label>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center">
+                                    <input
+                                      type="number" value={work.base} readOnly={work.autoCalcFlags.base} onChange={(e) => updateBase(work.id, parseNum(e.target.value))}
+                                      className={`w-28 px-2 py-1 text-right border border-gray-300 rounded font-bold ${work.autoCalcFlags.base ? 'bg-gray-200 text-gray-600 print:bg-transparent' : `${theme.textAccent} focus:outline-none focus:ring-2 ${theme.inputFocus}`} print:border-transparent print:bg-transparent print:p-0 print:w-24 print:text-gray-900`}
+                                    />
+                                    <span className="text-gray-600 ml-1">円</span>
+                                  </div>
+                                </div>
+                                {!work.autoCalcFlags.base && (
+                                  <div className="flex justify-end space-x-1 print:hidden">
+                                    <button onClick={() => adjustBase(work.id, -1000)} className="px-1.5 py-0.5 text-xs bg-white border rounded hover:bg-gray-100">-1k</button>
+                                    <button onClick={() => adjustBase(work.id, -1)} className="px-1.5 py-0.5 text-xs bg-white border rounded hover:bg-gray-100">-1</button>
+                                    <button onClick={() => adjustBase(work.id, 1)} className="px-1.5 py-0.5 text-xs bg-white border rounded hover:bg-gray-100">+1</button>
+                                    <button onClick={() => adjustBase(work.id, 1000)} className="px-1.5 py-0.5 text-xs bg-white border rounded hover:bg-gray-100">+1k</button>
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* ボーリング等詳細入力UI (地質解析のみ) */}
+                              {work.autoCalcFlags.base && typeDef.customFields && typeDef.id === 'geo_analysis' && (
+                                <div className={`mt-3 p-3 rounded bg-white border border-dashed ${theme.baseBorder} space-y-2 print:border-none print:p-0 print:mt-0 print:pl-4 print:border-l-2 print:border-gray-200`}>
+                                  
+                                  <div className={`flex items-center justify-between ${theme.bgLight} p-2 rounded print:bg-transparent print:p-0 print:border-b print:border-gray-200 print:mb-2 print:pb-1`}>
+                                    <span className={`text-sm font-bold ${theme.textMain} print:text-gray-700`}>ボーリング本数 (X)</span>
+                                    <div className="flex items-center">
+                                      <input
+                                        type="number" value={work.customFields['boring_count']} onChange={(e) => updateCustomField(work.id, 'boring_count', e.target.value)}
+                                        className={`w-20 px-2 py-1 border ${theme.inputBorder} rounded text-right mr-1 font-bold focus:outline-none focus:ring-1 ${theme.inputFocus} print:border-transparent print:bg-transparent print:p-0 print:w-12 print:text-gray-900`}
+                                      />
+                                      <span className={`${theme.textAccent} text-sm font-bold print:text-gray-600`}>本</span>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-2 mt-2 print:space-y-1">
+                                    {[
+                                      { idx: 1, name: '既存資料の収集・現地踏査', formula: 'Y = 0.035X + 0.79' },
+                                      { idx: 2, name: '資料整理とりまとめ', formula: 'Y = 0.04X + 0.76' },
+                                      { idx: 3, name: '断面図の作成', formula: 'Y = 0.04X + 0.76' },
+                                      { idx: 4, name: '総合解析とりまとめ', formula: 'Y = 0.02X + 0.88' },
+                                    ].map(item => {
+                                      const x = work.customFields['boring_count'] || 0;
+                                      let y = 0;
+                                      if(item.idx === 1) y = 0.035 * x + 0.79;
+                                      if(item.idx === 2) y = 0.04 * x + 0.76;
+                                      if(item.idx === 3) y = 0.04 * x + 0.76;
+                                      if(item.idx === 4) y = 0.02 * x + 0.88;
+                                      
+                                      const priceId = `geo_analysis_price_${item.idx}`;
+                                      const currentPrice = globalPrices[priceId] || 0;
+                                      const subtotal = Math.floor(currentPrice * y);
+
+                                      return (
+                                        <div key={item.idx} className="flex flex-col sm:flex-row sm:items-center justify-between text-sm py-1 border-b border-gray-100 last:border-0 print:border-0 print:py-0 print:text-xs">
+                                          <div className="flex flex-col mb-1 sm:mb-0">
+                                            <span className="text-gray-700">{item.name}</span>
+                                            <span className="text-[10px] text-gray-400 font-mono print:hidden">{item.formula} (Y={y.toFixed(3)})</span>
+                                          </div>
+                                          <div className="flex items-center self-end sm:self-auto space-x-2">
+                                            <div className="flex items-center">
+                                              <span className="text-[10px] bg-gray-100 text-gray-500 px-1 rounded mr-2 print:hidden" title="共通単価・マスター設定から参照しています">共通単価</span>
+                                              <input
+                                                type="number" value={currentPrice} onChange={(e) => updateGlobalPrice(priceId, e.target.value)}
+                                                className={`w-24 px-2 py-1 border border-gray-300 rounded text-right focus:outline-none focus:ring-1 ${theme.inputFocus} print:border-transparent print:bg-transparent print:p-0 print:w-20 print:text-gray-900`}
+                                              />
+                                              <span className="text-gray-500 text-sm ml-1 print:hidden">円</span>
+                                            </div>
+                                            <span className="text-gray-400 hidden sm:inline print:inline">→</span>
+                                            <span className="font-mono w-20 text-right print:w-auto print:font-bold">{formatNum(subtotal)} 円</span>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+
+                              {result && result.details.map((detail, i) => (
+                                <div key={i} className={`flex justify-between items-center px-2 ${detail.isSubtotal ? 'border-t border-gray-200 mt-1 pt-1 font-semibold text-gray-800 print:border-gray-400' : 'text-gray-600 print:text-gray-700'} print:px-0`}>
+                                  <span>{detail.isSubtotal ? '= ' : '+ '}{detail.name}</span>
+                                  <span>{formatNum(detail.amount)}</span>
+                                </div>
+                              ))}
+                              
+                              {result && (
+                                <div className="flex flex-col mt-2 pt-2 border-t border-gray-300 px-2 print:px-0 print:border-gray-600">
+                                  <div className="flex justify-between items-center font-bold text-gray-900">
+                                    <span>= {typeDef.totalName}</span>
+                                    <span>{formatNum(result.total)}</span>
+                                  </div>
+                                  <div className="flex justify-between items-center text-xs text-orange-600 mt-1 print:text-gray-500">
+                                    <span>
+                                      (参考) 調査基準価格
+                                      <span className="ml-1 text-[10px] text-orange-500 print:text-gray-400">
+                                        ({result.total > 0 ? (result.standardPrice / result.total * 100).toFixed(2) : '0.00'}%)
+                                      </span>
+                                    </span>
+                                    <span>{formatNum(result.standardPrice)}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* --- 右側（入れ替え後）：経費・経費率の設定 --- */}
+                          <div>
+                            <h4 className="text-sm font-bold text-gray-600 mb-3 border-b pb-1 print:hidden">経費・経費率の設定</h4>
+                            <div className="space-y-3 print:space-y-1">
+                              {typeDef.fixedCosts && typeDef.fixedCosts.map(fc => {
+                                const isAuto = work.autoCalcFlags[fc.id];
+                                return (
+                                  <div key={fc.id} className="flex flex-col space-y-1">
+                                    <div className={`flex items-center justify-between ${theme.bgLight} border ${theme.baseBorder} p-2 rounded print:bg-transparent print:border-none print:p-0`}>
+                                      <span className={`text-sm ${theme.textMain} print:text-gray-700`}>{fc.name} {!fc.hasAutoCalc ? '(固定額)' : ''}</span>
+                                      <div className="flex items-center">
+                                        {fc.hasAutoCalc && (
+                                          <label className={`flex items-center space-x-1 mr-3 text-xs ${theme.textAccent} cursor-pointer ${theme.bgLight} px-2 py-1 rounded border ${theme.baseBorder} hover:opacity-80 print:hidden`}>
+                                            <input type="checkbox" checked={!!isAuto} onChange={() => toggleAutoCalcFixedCost(work.id, fc.id)} className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`} />
+                                            <span className="font-bold">自動計算</span>
+                                          </label>
+                                        )}
+                                        <input
+                                          type="number"
+                                          value={isAuto && result?.extraDetails ? result.extraDetails.travelExp + result.extraDetails.electronicExp + (result.extraDetails.computerExp || 0) + (result.extraDetails.machineExp || 0) + result.extraDetails.otherDirectExp : work.fixedCosts[fc.id]}
+                                          readOnly={isAuto}
+                                          onChange={(e) => updateFixedCost(work.id, fc.id, e.target.value)}
+                                          className={`w-24 px-2 py-1 border ${theme.inputBorder} rounded text-right mr-1 focus:outline-none focus:ring-1 ${isAuto ? 'bg-gray-200 text-gray-600 font-bold print:bg-transparent' : `${theme.textAccent} font-bold ${theme.inputFocus}`} print:border-transparent print:bg-transparent print:p-0 print:w-20 print:text-gray-900`}
+                                        />
+                                        <span className={`${theme.textAccent} text-sm print:text-gray-600`}>円</span>
+                                      </div>
+                                    </div>
+
+                                    {/* 設計業務の直接経費 自動計算UI */}
+                                    {isAuto && fc.id === 'direct_exp' && typeDef.id === 'design' && (
+                                      <div className={`p-3 rounded bg-white border border-dashed ${theme.baseBorder} space-y-2 print:border-none print:p-0 print:mt-0 print:pl-4 print:border-l-2 print:border-gray-200`}>
+                                        <div className={`text-xs font-bold ${theme.textAccent} mb-2 print:hidden`}>直接経費の内訳（直接人件費から自動算出）</div>
+                                        
+                                        <div className="flex justify-between items-center text-sm border-b border-gray-100 py-1 print:border-0 print:py-0 print:text-xs">
+                                          <div className="flex flex-col">
+                                            <div className="flex items-center">
+                                              <label className="flex items-center cursor-pointer mr-2 print:hidden">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={work.customFields['include_travel_exp'] !== false}
+                                                  onChange={(e) => updateCustomField(work.id, 'include_travel_exp', e.target.checked)}
+                                                  className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`}
+                                                />
+                                              </label>
+                                              <span className={`text-gray-700 ${work.customFields['include_travel_exp'] === false ? 'line-through text-gray-400 print:text-gray-400 print:line-through' : ''}`}>
+                                                旅費交通費
+                                              </span>
+                                            </div>
+                                            <div className="mt-1 print:hidden flex items-center ml-5">
+                                              <select 
+                                                value={work.customFields['travel_rate_type'] || '0.63'} 
+                                                onChange={(e) => updateCustomField(work.id, 'travel_rate_type', e.target.value)}
+                                                className={`text-xs border ${theme.inputBorder} rounded p-1 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400`}
+                                                disabled={work.customFields['include_travel_exp'] === false}
+                                              >
+                                                <option value="0.63">設計 (0.63%)</option>
+                                                <option value="1.49">調査計画 (1.49%)</option>
+                                              </select>
+                                            </div>
+                                            <span className="text-[10px] text-gray-400 hidden print:block print:mt-0">
+                                              (直接人件費×{work.customFields['travel_rate_type'] || '0.63'}%, 上限244k)
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center self-end">
+                                            <span className="font-mono text-right w-24 print:w-auto mr-1 print:font-bold">{formatNum(result?.extraDetails?.travelExp || 0)}</span>
+                                            <span className="text-gray-500 text-sm print:text-xs">円</span>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex justify-between items-center text-sm border-b border-gray-100 py-1 print:border-0 print:py-0 print:text-xs">
+                                          <div className="flex items-center">
+                                            <label className="flex items-center cursor-pointer mr-2 print:hidden">
+                                              <input
+                                                type="checkbox"
+                                                checked={work.customFields['include_computer_exp'] === true}
+                                                onChange={(e) => updateCustomField(work.id, 'include_computer_exp', e.target.checked)}
+                                                className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`}
+                                              />
+                                            </label>
+                                            <span className={`text-gray-700 ${work.customFields['include_computer_exp'] !== true ? 'line-through text-gray-400 print:text-gray-400 print:line-through' : ''}`}>
+                                              電子計算機使用料 <span className="text-[10px] text-gray-400 print:hidden">(直接人件費×2%)</span>
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center">
+                                            <span className="font-mono text-right w-24 print:w-auto mr-1 print:font-bold">{formatNum(result?.extraDetails?.computerExp || 0)}</span>
+                                            <span className="text-gray-500 text-sm print:text-xs">円</span>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex justify-between items-center text-sm border-b border-gray-100 py-1 print:border-0 print:py-0 print:text-xs">
+                                          <div className="flex items-center">
+                                            <label className="flex items-center cursor-pointer mr-2 print:hidden">
+                                              <input
+                                                type="checkbox"
+                                                checked={work.customFields['include_machine_exp'] === true}
+                                                onChange={(e) => updateCustomField(work.id, 'include_machine_exp', e.target.checked)}
+                                                className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`}
+                                              />
+                                            </label>
+                                            <span className={`text-gray-700 ${work.customFields['include_machine_exp'] !== true ? 'line-through text-gray-400 print:text-gray-400 print:line-through' : ''}`}>
+                                              機械経費 <span className="text-[10px] text-gray-400 print:hidden">(直接人件費×10%)</span>
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center">
+                                            <span className="font-mono text-right w-24 print:w-auto mr-1 print:font-bold">{formatNum(result?.extraDetails?.machineExp || 0)}</span>
+                                            <span className="text-gray-500 text-sm print:text-xs">円</span>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex justify-between items-center text-sm border-b border-gray-100 py-1 print:border-0 print:py-0 print:text-xs">
+                                          <div className="flex flex-col">
+                                            <div className="flex items-center">
+                                              <label className="flex items-center cursor-pointer mr-2 print:hidden">
+                                                <input
+                                                  type="checkbox"
+                                                  checked={work.customFields['include_electronic_exp'] !== false}
+                                                  onChange={(e) => updateCustomField(work.id, 'include_electronic_exp', e.target.checked)}
+                                                  className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`}
+                                                />
+                                              </label>
+                                              <span className={`text-gray-700 ${work.customFields['include_electronic_exp'] === false ? 'line-through text-gray-400 print:text-gray-400 print:line-through' : ''}`}>
+                                                電子成果品費
+                                              </span>
+                                            </div>
+                                            <div className="mt-1 print:hidden flex items-center ml-5">
+                                              <select 
+                                                value={work.customFields['electronic_type'] || 'other'} 
+                                                onChange={(e) => updateCustomField(work.id, 'electronic_type', e.target.value)}
+                                                className={`text-xs border ${theme.inputBorder} rounded p-1 focus:outline-none disabled:bg-gray-100 disabled:text-gray-400`}
+                                                disabled={work.customFields['include_electronic_exp'] === false}
+                                              >
+                                                <option value="other">その他 (基本)</option>
+                                                <option value="pre_detail">予備・詳細</option>
+                                              </select>
+                                            </div>
+                                            <span className="text-[10px] text-gray-400 hidden print:block print:mt-0">
+                                              ({work.customFields['electronic_type'] === 'pre_detail' ? '予備・詳細' : 'その他'})
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center self-end">
+                                            <span className="font-mono text-right w-24 print:w-auto mr-1 print:font-bold">{formatNum(result?.extraDetails?.electronicExp || 0)}</span>
+                                            <span className="text-gray-500 text-sm print:text-xs">円</span>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex justify-between items-center text-sm py-1 print:border-0 print:py-0 print:text-xs">
+                                          <span className="text-gray-700">その他直接経費 <span className="text-[10px] text-gray-400 print:hidden">(手動入力)</span></span>
+                                          <div className="flex items-center">
+                                            <input
+                                              type="number"
+                                              value={work.customFields['other_direct_exp_manual'] || 0}
+                                              onChange={(e) => updateCustomField(work.id, 'other_direct_exp_manual', e.target.value)}
+                                              className={`w-20 px-2 py-1 border border-gray-300 rounded text-right focus:outline-none focus:ring-1 ${theme.inputFocus} print:border-transparent print:bg-transparent print:p-0 print:w-auto print:font-bold`}
+                                            />
+                                            <span className="text-gray-500 text-sm ml-1 print:text-xs">円</span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+
+                              {typeDef.rates.map(rate => {
+                                const isAuto = work.autoCalcFlags[rate.id];
+                                const currentRate = isAuto && rate.autoCalcFn ? rate.autoCalcFn(work.base, work.fixedCosts) : work.rates[rate.id];
+                                return (
+                                  <div key={rate.id} className="flex flex-col space-y-1 bg-gray-50 p-2 rounded print:bg-transparent print:p-0 print:space-y-0">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-sm text-gray-700">{rate.name}率</span>
+                                      <div className="flex items-center">
+                                        {rate.autoCalcFn && (
+                                          <label className={`flex items-center space-x-1 mr-3 text-xs ${theme.textAccent} cursor-pointer ${theme.bgLight} px-2 py-1 rounded border ${theme.baseBorder} hover:opacity-80 print:hidden`}>
+                                            <input type="checkbox" checked={isAuto} onChange={() => toggleAutoCalcRate(work.id, rate.id)} className={`w-3 h-3 rounded border-gray-300 ${theme.checkbox}`} />
+                                            <span className="font-bold">自動計算</span>
+                                          </label>
+                                        )}
+                                        <input
+                                          type="number" step="0.01" value={isAuto ? currentRate.toFixed(1) : currentRate} readOnly={isAuto}
+                                          onChange={(e) => updateRate(work.id, rate.id, e.target.value)}
+                                          className={`w-20 px-2 py-1 border border-gray-300 rounded text-right mr-1 focus:outline-none focus:ring-1 ${isAuto ? 'bg-gray-200 text-gray-600 font-bold print:bg-transparent' : `${theme.textAccent} font-bold ${theme.inputFocus}`} print:border-transparent print:bg-transparent print:p-0 print:w-16 print:text-gray-900`}
+                                        />
+                                        <span className="text-gray-500 text-sm">%</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="xl:col-span-4 print:block">
+                <div className="sticky top-6 bg-slate-50 text-slate-800 rounded-xl shadow-md border border-slate-200 overflow-hidden print:relative print:top-0 print:shadow-none print:border-none print:break-inside-avoid">
+                  
+                  <div className="bg-slate-100 p-4 border-b border-slate-200 print:bg-transparent print:border-b print:border-slate-800 flex justify-between items-center print:px-0">
+                    <h3 className="text-lg font-bold flex items-center text-slate-800 print:text-gray-900">
+                      <Calculator className="w-5 h-5 mr-2 text-slate-600 print:hidden" />
+                      全体シミュレーション結果
+                    </h3>
+                    <button
+                      onClick={handleAutoCalc}
+                      disabled={targetAmount <= 0 || activeWorksData.length === 0}
+                      className={`print:hidden px-3 py-1.5 rounded-lg font-bold flex items-center justify-center shadow-sm transition-transform text-sm ${
+                        targetAmount > 0 && activeWorksData.length > 0 ? 'bg-blue-600 text-white hover:bg-blue-700 active:scale-95' : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                      }`}
+                      title="自動逆算を実行"
+                    >
+                      <RefreshCw className="w-4 h-4 mr-1" />
+                      自動逆算
+                    </button>
+                  </div>
+
+                  <div className="bg-white px-4 py-3 border-b border-slate-200 print:hidden flex flex-col gap-2 text-sm">
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-600 font-bold">設計金額の丸め</span>
+                      <select
+                        value={roundType}
+                        onChange={(e) => setRoundType(e.target.value)}
+                        className="border border-slate-300 rounded focus:ring-blue-500 focus:border-blue-500 bg-slate-50 px-2 py-1 outline-none"
+                      >
+                        <option value="10000">1万円未満切り捨て</option>
+                        <option value="1000">千円未満切り捨て</option>
+                        <option value="1">端数処理なし（1円単位）</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-600 font-bold">調査基準価格の丸め</span>
+                      <select
+                        value={standardRoundType}
+                        onChange={(e) => setStandardRoundType(e.target.value)}
+                        className="border border-slate-300 rounded focus:ring-blue-500 focus:border-blue-500 bg-slate-50 px-2 py-1 outline-none"
+                      >
+                        <option value="10000">1万円未満切り捨て</option>
+                        <option value="1000">千円未満切り捨て</option>
+                        <option value="1">端数処理なし（1円単位）</option>
+                      </select>
+                    </div>
+                  </div>
+                  
+                  <div className="p-6 print:py-4 print:px-0">
+                    {/* 業務委託料 セクション */}
+                    <div className="mb-6">
+                      <h4 className="text-sm font-bold text-slate-700 mb-3 border-b border-slate-200 pb-1 print:border-gray-400 print:text-gray-800">業務委託料（設計金額）</h4>
+                      <div className="space-y-2 mb-4 text-sm text-slate-600 print:text-gray-800">
+                        {results.filter(Boolean).map(res => {
+                          const theme = THEMES[res.typeDef.theme];
+                          return (
+                            <div key={res.id} className="flex justify-between items-center">
+                              <div className="flex items-center">
+                                <span className={`w-2 h-2 rounded-full mr-2 ${theme.badgeBg} print:bg-gray-400`}></span>
+                                <span>{res.typeDef.name}</span>
+                              </div>
+                              <span className="font-mono font-bold text-slate-800 print:text-gray-800">{formatNum(res.result.total)} 円</span>
+                            </div>
+                          );
+                        })}
+                        {results.filter(Boolean).length === 0 && (
+                          <div className="text-center text-slate-400 py-2">有効な業務がありません</div>
+                        )}
+                      </div>
+
+                      <div className="border-t border-slate-300 print:border-gray-400 pt-3 mb-2">
+                        <div className="flex justify-between items-end mb-1">
+                          <span className="text-slate-500 text-sm print:text-gray-600">各業務価格の単純合計</span>
+                          <span className="font-mono text-lg text-slate-800 print:text-gray-800">{formatNum(totalSimAmount)} 円</span>
+                        </div>
+                        
+                        {roundType !== '1' && (
+                          <div className="flex justify-between items-end mb-2 text-emerald-700 print:text-black">
+                            <span className="text-sm font-bold">{roundType === '10000' ? '1万円' : '千円'}未満切り捨て適用後</span>
+                            <span className="font-mono text-2xl font-bold">{formatNum(finalAmount)} 円</span>
+                          </div>
+                        )}
+                        {roundType === '1' && (
+                          <div className="flex justify-between items-end mb-2 text-emerald-700 print:text-black">
+                            <span className="text-sm font-bold">最終合計 (丸めなし)</span>
+                            <span className="font-mono text-2xl font-bold">{formatNum(finalAmount)} 円</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 差額 (印刷時は非表示) */}
+                    {targetAmount > 0 && (
+                      <div className={`mb-6 p-4 rounded-lg flex items-start space-x-3 border-2 print:hidden ${
+                        diff === 0 ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-rose-50 border-rose-300 text-rose-800'
+                      }`}>
+                        {diff === 0 ? (
+                          <CheckCircle className="w-6 h-6 text-emerald-600 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-6 h-6 text-rose-600 shrink-0" />
+                        )}
+                        <div className="flex-1">
+                          <h4 className="font-bold mb-1 text-sm">
+                            目標金額（{formatNum(targetAmount)}円）との差
+                          </h4>
+                          <div className="text-right font-mono font-bold text-2xl mt-2 tracking-wider">
+                            {diff > 0 ? '+' : ''}{formatNum(diff)} <span className="text-sm">円</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 調査基準価格 セクション */}
+                    {results.filter(Boolean).length > 0 && (
+                      <div className="bg-orange-50 rounded-xl p-5 border border-orange-200 print:border-none print:p-0 print:bg-transparent print:mt-6">
+                        <h4 className="text-sm font-bold text-orange-800 mb-3 border-b border-orange-200 pb-1 print:border-gray-400 print:text-gray-800 flex items-center">
+                          <svg className="w-4 h-4 mr-1 print:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                          調査基準価格（参考）
+                        </h4>
+                        <div className="space-y-2 mb-3 text-sm text-orange-700 print:text-gray-800">
+                          {results.filter(Boolean).map(res => (
+                            <div key={res.id} className="flex justify-between items-center">
+                              <span>
+                                {res.typeDef.name}
+                                <span className="ml-2 text-xs text-orange-500 print:text-gray-500">
+                                  ({res.result.total > 0 ? (res.result.standardPrice / res.result.total * 100).toFixed(2) : '0.00'}%)
+                                </span>
+                              </span>
+                              <span className="font-mono font-bold">{formatNum(res.result.standardPrice)} 円</span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="border-t border-orange-200 print:border-gray-400 pt-3">
+                          <div className="flex justify-between items-end mb-1">
+                            <span className="text-orange-600 text-sm print:text-gray-600">単純合計</span>
+                            <span className="font-mono text-lg text-orange-800 print:text-gray-800">{formatNum(totalStandardAmount)} 円</span>
+                          </div>
+                          {standardRoundType !== '1' && (
+                            <div className="flex justify-between items-end mb-1">
+                              <span className="text-orange-800 font-bold text-sm print:text-black">{standardRoundType === '10000' ? '1万円' : '千円'}未満切り捨て適用後</span>
+                              <span className="font-mono text-2xl font-bold text-orange-900 print:text-black">{formatNum(finalStandardAmount)} 円</span>
+                            </div>
+                          )}
+                          {standardRoundType === '1' && (
+                            <div className="flex justify-between items-end mb-1">
+                              <span className="text-orange-800 font-bold text-sm print:text-black">最終合計 (丸めなし)</span>
+                              <span className="font-mono text-2xl font-bold text-orange-900 print:text-black">{formatNum(finalStandardAmount)} 円</span>
+                            </div>
+                          )}
+                          <div className="text-right mt-2">
+                            <span className="inline-block text-xs font-bold text-orange-700 print:text-gray-600 bg-white print:bg-transparent border border-orange-200 print:border-none px-2 py-1 rounded shadow-sm print:shadow-none">
+                              設計金額比: {finalAmount > 0 ? (finalStandardAmount / finalAmount * 100).toFixed(2) : '0.00'} ％
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<MultiReverseCalculator />);
+  </script>
+</body>
+</html>
